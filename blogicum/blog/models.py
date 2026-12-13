@@ -91,6 +91,11 @@ class Post(PublishedAndCreatedAt):
         on_delete=models.SET_NULL,
         verbose_name='Категория'
     )
+    image = models.ImageField(
+        'Изображение',
+        upload_to='post_images',
+        blank=True
+    )
 
     # Надо исправить:
     # Так как у поста, мы переопределяем сортировку, то наследовать
@@ -109,3 +114,28 @@ class Post(PublishedAndCreatedAt):
 
     def __str__(self) -> str:
         return self.title[:STR_LENGTH]
+
+
+class Comment(models.Model):
+    text = models.TextField('Текст комментария')
+    created_at = models.DateTimeField(
+        'Добавлено',
+        auto_now_add=True
+    )
+    post = models.ForeignKey(
+        Post,
+        on_delete=models.CASCADE,
+        related_name='comments'
+    )
+    author = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE
+    )
+
+    class Meta:
+        ordering = ('created_at',)
+        verbose_name = 'комментарий'
+        verbose_name_plural = 'Комментарии'
+
+    def __str__(self):
+        return self.text[:STR_LENGTH]
