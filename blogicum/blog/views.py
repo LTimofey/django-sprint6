@@ -9,20 +9,25 @@ from .forms import PostForm, CommentForm, UserForm
 from .models import Category, Post, Comment, User
 
 
-def filtered_select_posts(posts):
-    return posts.select_related(
-        'author', 'category', 'location'
-    ).filter(
-        is_published=True,
-        pub_date__lte=now(),
-        category__is_published=True,
-    )
+def get_posts(posts=None, only_published=True, with_comments=True):
+    if posts is None:
+        posts = Post.objects.all()
+
+    posts = posts.select_related('author', 'category', 'location')
+    if only_published:
+        posts = posts.filter(
+            is_published=True,
+            pub_date__lte=now(),
+            category__is_published=True,
+        )
+    if with_comments:
+        posts = posts.annotate(
+            comment_count=Count('comments')
+        ).order_by(*Post._meta.ordering)
+    return posts
 
 
 def paginate(request, posts):
-    posts = posts.annotate(
-        comment_count=Count('comments')
-    ).order_by('-pub_date', '-id')
     paginator = Paginator(posts, POSTS_BY_PAGE)
     return paginator.get_page(request.GET.get('page'))
 
@@ -31,14 +36,14 @@ def get_post(request, post_id):
     post = get_object_or_404(Post, pk=post_id)
     if post.author != request.user:
         post = get_object_or_404(
-            filtered_select_posts(Post.objects),
+            get_posts(with_comments=False),
             pk=post_id
         )
     return post
 
 
 def index(request):
-    posts = filtered_select_posts(Post.objects)
+    posts = get_posts()
     context = {'page_obj': paginate(request, posts)}
     return render(request, 'blog/index.html', context)
 
@@ -49,7 +54,7 @@ def category_posts(request, category_slug):
         slug=category_slug,
         is_published=True
     )
-    posts = filtered_select_posts(category.posts)
+    posts = get_posts(category.posts.all())
     context = {
         'category': category,
         'page_obj': paginate(request, posts),
@@ -59,13 +64,10 @@ def category_posts(request, category_slug):
 
 def profile(request, username):
     user = get_object_or_404(User, username=username)
-    posts = user.posts.select_related(
-        'author', 'category', 'location'
+    posts = get_posts(
+        user.posts.all(),
+        only_published=request.user != user
     )
-
-    if request.user != user:
-        posts = filtered_select_posts(posts)
-
     context = {
         'profile': user,
         'page_obj': paginate(request, posts),
@@ -105,7 +107,6 @@ def create_post(request):
         request.POST or None,
         request.FILES or None
     )
-
     if form.is_valid():
         post = form.save(commit=False)
         post.author = request.user
